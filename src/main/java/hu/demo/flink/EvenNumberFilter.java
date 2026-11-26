@@ -1,30 +1,35 @@
 package hu.demo.flink;
 
+import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.api.common.functions.FilterFunction;
+import org.apache.flink.api.common.typeinfo.Types;
+import org.apache.flink.api.connector.source.util.ratelimit.RateLimiterStrategy;
+import org.apache.flink.connector.datagen.source.DataGeneratorSource;
+import org.apache.flink.connector.datagen.source.GeneratorFunction;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
-import org.apache.flink.streaming.api.functions.source.datagen.DataGeneratorSource;
-import org.apache.flink.streaming.api.functions.source.datagen.RandomGenerator;
 
 public class EvenNumberFilter {
     public static void main(String[] args) throws Exception {
         // 1. Set up the execution environment
         final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
 
-        // 2. Define the source: generate random numbers between 1 and 100
+        // 2. Define the source: generate 10 random numbers per second between 1 and 100
+        GeneratorFunction<Long, Long> generatorFunction =
+                index -> (long) (Math.random() * 100) + 1;
+
         DataGeneratorSource<Long> generatorSource = new DataGeneratorSource<>(
-                new RandomGenerator<Long>() {
-                    @Override
-                    public Long next() {
-                        return (long) (Math.random() * 100) + 1;
-                    }
-                },
-                10, // records per second
-                null
+                generatorFunction,
+                Long.MAX_VALUE,
+                RateLimiterStrategy.perSecond(10),
+                Types.LONG
         );
 
-        DataStream<Long> numbers = env.addSource(generatorSource)
-                .returns(Long.class);
+        DataStream<Long> numbers = env.fromSource(
+                generatorSource,
+                WatermarkStrategy.noWatermarks(),
+                "Random Number Generator"
+        );
 
         // 3. Apply transformations: filter for even numbers
         DataStream<Long> evenNumbers = numbers.filter(new FilterFunction<Long>() {
