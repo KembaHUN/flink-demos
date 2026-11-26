@@ -1,0 +1,26 @@
+# Maven build output (Flink JAR-ok)
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+
+# IDE fájlok (IntelliJ IDEA, Eclipse, VS Code)
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+
+# Flink lokális logok és state fájlok
+log/
+*.log
+checkpoints/
+savepoints/
+
+# Operációs rendszer fájlok
+.DS_Store
+Thumbs.db
