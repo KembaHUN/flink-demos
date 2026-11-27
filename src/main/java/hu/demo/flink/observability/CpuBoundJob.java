@@ -10,15 +10,13 @@ import org.apache.flink.metrics.Counter;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.functions.sink.v2.DiscardingSink;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-
 /**
  * Demo 01: CPU-Bound Contention.
  *
- * <p>Alternates between 30 seconds of heavy SHA-256 hashing and 30 seconds of light work,
- * producing a clean square-wave pattern to correlate logical {@code busyTimeMsPerSecond}
- * and throughput against physical container/host CPU utilization and CFS throttling.
+ * <p>Alternates between 60 seconds of sustained CPU saturation (2 ms of active floating-point
+ * work per record) and 60 seconds of light work. The 120-second period exceeds Flink's default
+ * 60-second rolling window for {@code busyTimeMsPerSecond}, allowing the Web UI to swing cleanly
+ * between ~100% and ~0% in sync with physical container CPU utilization.
  */
 public class CpuBoundJob {
 
@@ -44,6 +42,7 @@ public class CpuBoundJob {
     }
 
     public static class PeriodicCpuBurnMapper extends RichMapFunction<Long, String> {
+        private static final long HIGH_LOAD_WORK_NANOS = 2_000_000L; // 2 ms pure CPU work per record
         private transient Counter processedRecords;
 
         @Override
@@ -55,19 +54,26 @@ public class CpuBoundJob {
         }
 
         @Override
-        public String map(Long value) throws Exception {
+        public String map(Long value) {
             this.processedRecords.inc();
 
-            // 30s high CPU load followed by 30s low CPU load
-            boolean highLoadPhase = ((System.currentTimeMillis() / 1000) % 60) < 30;
-            int iterations = highLoadPhase ? 4_000 : 50;
+            // 60s high CPU load followed by 60s low CPU load (120s full period)
+            boolean highLoadPhase = ((System.currentTimeMillis() / 1000) % 120) < 60;
+            double acc = value;
 
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = Long.toString(value).getBytes(StandardCharsets.UTF_8);
-            for (int i = 0; i < iterations; i++) {
-                hash = digest.digest(hash);
+            if (highLoadPhase) {
+                long deadline = System.nanoTime() + HIGH_LOAD_WORK_NANOS;
+                while (System.nanoTime() < deadline) {
+                    for (int i = 0; i < 500; i++) {
+                        acc = Math.sin(acc) * Math.cos(acc) + 1.0;
+                    }
+                }
+            } else {
+                acc = Math.sin(acc);
             }
-            return "hash-" + value;
+
+            // Include acc in output so the JVM JIT compiler cannot optimize away the loop
+            return "val-" + value + "-" + Double.doubleToRawLongBits(acc);
         }
     }
 }
