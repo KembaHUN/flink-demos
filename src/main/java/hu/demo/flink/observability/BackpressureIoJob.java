@@ -14,9 +14,10 @@ import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
  * Demo 02: Downstream I/O Bottleneck & Backpressure.
  *
  * <p>Simulates an intermittently slow external sink (e.g., database or HTTP API) using the
- * Flink 2.x SinkV2 API. Operator chaining is disabled so records cross network buffers,
- * exposing {@code backPressuredTimeMsPerSecond} and {@code outPoolUsage} upstream while
- * physical CPU utilization on the TaskManager remains near zero.
+ * Flink 2.x SinkV2 API. Alternates between 60 seconds of slow blocking I/O and 60 seconds of
+ * fast writes (120-second period) so Flink's default 60-second rolling window for
+ * {@code backPressuredTimeMsPerSecond} and {@code busyTimeMsPerSecond} swings cleanly between
+ * ~0% and ~100% while physical CPU utilization on the TaskManager remains near zero.
  */
 public class BackpressureIoJob {
 
@@ -50,8 +51,8 @@ public class BackpressureIoJob {
             return new SinkWriter<>() {
                 @Override
                 public void write(String element, Context writeContext) throws InterruptedException {
-                    // Alternates between 45s of slow blocking I/O and 45s of fast writes
-                    boolean slowPhase = ((System.currentTimeMillis() / 1000) % 90) < 45;
+                    // Alternates between 60s of slow blocking I/O and 60s of fast writes (120s full period)
+                    boolean slowPhase = ((System.currentTimeMillis() / 1000) % 120) < 60;
                     if (slowPhase) {
                         Thread.sleep(5); // Caps sink throughput at ~200 rec/s per subtask
                     }

@@ -19,10 +19,10 @@ import java.util.Arrays;
 /**
  * Demo 04: Stateful Memory Growth, Checkpointing & GC Pressure.
  *
- * <p>Accumulates 4 KB byte arrays in keyed {@link ListState} and periodically resets them every
- * 60 seconds per key to produce a repeatable sawtooth memory/checkpoint pattern without triggering
- * an OOM crash. Correlate {@code lastCheckpointSize}, {@code lastCheckpointDuration}, and JVM GC
- * metrics with physical container RSS memory and disk/network I/O spikes.
+ * <p>Accumulates 1 KB byte arrays at 100 records/s in keyed {@link ListState} and resets state
+ * every 60 seconds per key. Peak state stays around ~3 MB per subtask (~6 MB total), safely under
+ * Flink's default 5 MB per-subtask {@code JobManagerCheckpointStorage} limit while still producing
+ * a clear sawtooth pattern in checkpoint size, duration, and JVM heap metrics.
  */
 public class StatefulCheckpointJob {
 
@@ -36,7 +36,7 @@ public class StatefulCheckpointJob {
         DataGeneratorSource<Long> source = new DataGeneratorSource<>(
                 index -> index,
                 Long.MAX_VALUE,
-                RateLimiterStrategy.perSecond(500),
+                RateLimiterStrategy.perSecond(100),
                 Types.LONG
         );
 
@@ -76,8 +76,8 @@ public class StatefulCheckpointJob {
                 lastEpochState.update(currentEpoch);
             }
 
-            // Allocate 4 KB per record into keyed state
-            byte[] payload = new byte[4_096];
+            // Allocate 1 KB per record (~3 MB/subtask peak over a 60s cycle)
+            byte[] payload = new byte[1_024];
             Arrays.fill(payload, (byte) (value % 127));
             payloadState.add(payload);
 
